@@ -220,6 +220,7 @@ mark.df{color:inherit;border-radius:2px}
 .hero{padding-right:0}
 .theme{position:absolute;top:0;right:0;width:40px;height:40px;display:grid;place-items:center;padding:0;border:2px solid var(--line);border-radius:3px;background:var(--surface2);color:var(--accent);box-shadow:0 3px 0 var(--shadow)}
 .theme:active{transform:translateY(3px);box-shadow:none}
+.theme.lang{right:50px;font:600 13px var(--font-mono);letter-spacing:.02em}
 .theme svg{width:24px;height:24px;display:block}
-.hero .prompt{min-height:40px;display:flex;align-items:center;padding-right:52px}
+.hero .prompt{min-height:40px;display:flex;align-items:center;padding-right:100px}
 .hero h1{margin-top:8px}

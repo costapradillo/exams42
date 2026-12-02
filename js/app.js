@@ -45,7 +45,7 @@ const TC = {
       id === 'error' ? p.rej(new Error(data.message)) : p.res(data);
     };
     this.worker.onerror = e => {
-      const err = new Error('Fallo del compilador: ' + (e.message || 'desconocido'));
+      const err = new Error(tx('compFail', e.message || tx('unknown')));
       for (const p of this.pend.values()) p.rej(err);
       this.pend.clear(); this.ready = false;
     };
@@ -89,7 +89,7 @@ function parseArgs(s) {
   return out;
 }
 /* como `cat -e`: marca el final de cada línea con $ */
-const catE = s => (s === '' ? '(no imprime nada)' : s.replace(/\n/g, '$\n'));
+const catE = s => (s === '' ? tx('noOut') : s.replace(/\n/g, '$\n'));
 /* Resalta en cada salida lo que difiere de la otra: línea a línea, recortando prefijo y sufijo comunes.
    Dentro de lo marcado, espacios y tabuladores se muestran como · y →. */
 function diffPair(a, b) {
@@ -111,7 +111,7 @@ function diffPair(a, b) {
     oa.push(la === undefined ? null : (same ? esc(la) : cut(la, lb)) + dl(da, db));
     ob.push(lb === undefined ? null : (same ? esc(lb) : cut(lb, la)) + dl(db, da));
   }
-  const fin = arr => { const t = arr.filter(x => x !== null).join('\n'); return t === '' ? '(no imprime nada)' : t; };
+  const fin = arr => { const t = arr.filter(x => x !== null).join('\n'); return t === '' ? tx('noOut') : t; };
   return [fin(oa), fin(ob)];
 }
 const clip = (s, n = 600) => (s.length > n ? s.slice(0, n) + '…' : s);
@@ -123,7 +123,7 @@ async function runTests(ex, code, onMsg) {
   const t0 = performance.now();
   await TC.ensure();
   const mainFile = ex.main != null ? [{ name: 'main_' + ex.name, src: ex.main, flags: ['-w'] }] : [];
-  say('Compilando tu código con -Wall -Wextra -Werror…');
+  say(tx('compiling'));
   const usr = await TC.call('build', { files: [...mainFile, { name: ex.name, src: code, flags: ['-Wall', '-Wextra', '-Werror'] }], headers: ex.headers || {}, wasm: 'usr.wasm' });
   if (!usr.out.ok) {
     const bad = usr.out.steps.find(s => !s.ok);
@@ -132,13 +132,13 @@ async function runTests(ex, code, onMsg) {
   const cases = []; let pass = 0, timeout = null;
   for (let i = 0; i < ex.tests.length; i++) {
     const t = ex.tests[i];
-    say(`Ejecutando caso ${i + 1} de ${ex.tests.length}…`);
+    say(tx('runCase', i + 1, ex.tests.length));
     let r;
     try { r = (await TC.call('run', { wasm: 'usr.wasm', args: parseArgs(t.args) }, 3000)).r; }
     catch (e) {
       if (!e.timeout) throw e;
       timeout = { args: t.args };
-      say('Tu programa no termina; reiniciando el compilador…');
+      say(tx('noEnd'));
       await TC.restart();
       break;
     }
@@ -154,12 +154,12 @@ function downloadControl(done) {
   const bar = h('div', { class: 'bar', hidden: true }, h('i'));
   const msg = h('p', { class: 'note', style: 'margin:8px 0 0' });
   const btn = h('button', { class: 'btn primary wide', onclick: async () => {
-    btn.disabled = true; bar.hidden = false; msg.textContent = 'Descargando…';
+    btn.disabled = true; bar.hidden = false; msg.textContent = tx('downloading');
     try {
       await TC.ensure(p => { bar.firstChild.style.width = Math.min(100, Math.round(p * 100)) + '%'; });
       if (done) done();
-    } catch (e) { msg.textContent = 'No se pudo descargar: ' + e.message + '. Comprueba la conexión y vuelve a intentarlo.'; btn.disabled = false; bar.hidden = true; }
-  } }, `Descargar compilador (${ASSET_MB} MB)`);
+    } catch (e) { msg.textContent = tx('dlFail', e.message); btn.disabled = false; bar.hidden = true; }
+  } }, tx('dlBtn', ASSET_MB));
   return h('div', null, btn, bar, msg);
 }
 
@@ -210,7 +210,7 @@ function banner(title, sub, cb) {
 
 
 /* ---------- tema: sistema / claro / oscuro ---------- */
-const THEMES = ['system', 'light', 'dark'], THEME_NAME = { system: 'sistema', light: 'claro', dark: 'oscuro' };
+const THEMES = ['system', 'light', 'dark'];
 const ART = {
   light: ['.....XX.....', '.XX..XX..XX.', '.XX......XX.', '....XXXX....', '...XXXXXX...', 'XX.XXXXXX.XX', 'XX.XXXXXX.XX', '...XXXXXX...', '....XXXX....', '.XX......XX.', '.XX..XX..XX.', '.....XX.....'],
   dark: ['....XXXX....', '...XXX......', '..XXX.......', '.XXXX.......', '.XXXX.......', '.XXXX.......', '.XXXX.....X.', '..XXXX...XX.', '..XXXXXXXXX.', '...XXXXXXX..', '....XXXXX...', '............'],
@@ -231,9 +231,12 @@ let theme = THEMES.includes(LS.get('theme', 'system')) ? LS.get('theme', 'system
 applyTheme(theme);
 function themeButton() {
   const b = h('button', { class: 'theme', type: 'button' });
-  const draw = () => { b.innerHTML = pixelIcon(ART[theme]); b.setAttribute('aria-label', 'Tema: ' + THEME_NAME[theme] + '. Toca para cambiar.'); b.title = 'Tema: ' + THEME_NAME[theme]; };
+  const draw = () => { b.innerHTML = pixelIcon(ART[theme]); b.setAttribute('aria-label', tx('themeAria', tx('themeNames')[theme])); b.title = tx('themeTitle', tx('themeNames')[theme]); };
   b.addEventListener('click', () => { theme = THEMES[(THEMES.indexOf(theme) + 1) % 3]; LS.set('theme', theme); applyTheme(theme); draw(); buzz(15); });
   draw(); return b;
+}
+function langButton() {
+  return h('button', { class: 'theme lang', type: 'button', 'aria-label': tx('langLabel'), title: tx('langLabel'), onclick: () => { setLang(LANG === 'es' ? 'en' : 'es'); buzz(15); screenHome(); } }, tx('langBtn'));
 }
 
 /* ---------- progreso: racha, récord, título ---------- */
@@ -249,8 +252,7 @@ function recordPass(name) {
   if (!st) LS.set('streak', { last: dayStr(t), n: 1 });
   else if (st.last !== dayStr(t)) LS.set('streak', { last: dayStr(t), n: st.last === dayStr(y) ? st.n + 1 : 1 });
 }
-const RANKS = ['Novato', 'Aprendiz', 'Coder', 'Hacker', '42 Master'];
-const rankOf = f => RANKS[f >= 1 ? 4 : f >= 0.6 ? 3 : f >= 0.3 ? 2 : f >= 0.08 ? 1 : 0];
+const rankOf = f => tx('ranks')[f >= 1 ? 4 : f >= 0.6 ? 3 : f >= 0.3 ? 2 : f >= 0.08 ? 1 : 0];
 
 /* ---------- estado ---------- */
 let DATA = [];
@@ -285,7 +287,7 @@ function screenHome() {
     const cur = active && exam.level === l;
     const tot = byLevel(l).length, got = byLevel(l).filter(e => passed.has(e.name)).length;
     return h('div', { class: 'node' + (done ? ' done' : '') + (cur ? ' cur' : '') },
-      h('span', { class: 'n' }, 'ETAPA ' + l),
+      h('span', { class: 'n' }, tx('stage') + l),
       h('span', { class: 'ex' }, exam && exam.picks[l] ? exam.picks[l] : '—'),
       h('span', { class: 'cnt' }, got + '/' + tot));
   });
@@ -295,29 +297,29 @@ function screenHome() {
   const meter = h('i'); requestAnimationFrame(() => requestAnimationFrame(() => { meter.style.width = Math.round(frac * 100) + '%'; }));
   const s = h('div', { class: 'screen' },
     h('div', { class: 'scroll' },
-      h('div', { class: 'hero' }, themeButton(),
+      h('div', { class: 'hero' }, themeButton(), langButton(),
         h('div', { class: 'prompt' }, '/> 42-pocket --rank 02'),
         h('h1', null, '42-Pocket'),
-        h('p', null, 'Rango 02 · 4 etapas seguidas, un ejercicio al azar en cada una. Como el examen de verdad, pero en tu bolsillo.')),
+        h('p', null, tx('heroP'))),
       h('div', { class: 'stats' },
-        h('div', { class: 'stat' }, h('small', null, 'Superados'), h('b', null, done + '/' + cnt)),
-        h('div', { class: 'stat' }, h('small', null, 'Racha'), h('b', null, streak + (streak === 1 ? ' día' : ' días'))),
-        h('div', { class: 'stat' }, h('small', null, 'Récord'), h('b', null, best ? fmt(best) : '—'))),
-      h('div', { class: 'xp' }, h('div', { class: 'head' }, h('span', null, 'Rango: ', h('b', null, rankOf(frac))), h('span', null, Math.round(frac * 100) + '%')), h('div', { class: 'meter' }, meter)),
+        h('div', { class: 'stat' }, h('small', null, tx('passedL')), h('b', null, done + '/' + cnt)),
+        h('div', { class: 'stat' }, h('small', null, tx('streakL')), h('b', null, streak + ' ' + (streak === 1 ? tx('day') : tx('days')))),
+        h('div', { class: 'stat' }, h('small', null, tx('bestL')), h('b', null, best ? fmt(best) : '—'))),
+      h('div', { class: 'xp' }, h('div', { class: 'head' }, h('span', null, tx('rankL'), h('b', null, rankOf(frac))), h('span', null, Math.round(frac * 100) + '%')), h('div', { class: 'meter' }, meter)),
       h('div', { class: 'track' }, nodes),
       h('div', { class: 'row' },
         active
-          ? [h('button', { class: 'btn primary', style: 'flex:1', onclick: resumeExam }, `▶ Continuar · etapa ${exam.level} · ${fmt(exam.acc)}`),
-             h('button', { class: 'btn ghost danger', onclick: () => { exam = null; LS.set('exam', null); screenHome(); } }, 'Abandonar')]
-          : h('button', { class: 'btn primary wide', onclick: newExam }, exam && exam.finished ? `▶ Repetir · último ${fmt(exam.total)}` : '▶ Empezar examen')),
+          ? [h('button', { class: 'btn primary', style: 'flex:1', onclick: resumeExam }, tx('resume', exam.level, fmt(exam.acc))),
+             h('button', { class: 'btn ghost danger', onclick: () => { exam = null; LS.set('exam', null); screenHome(); } }, tx('giveUp'))]
+          : h('button', { class: 'btn primary wide', onclick: newExam }, exam && exam.finished ? tx('retry', fmt(exam.total)) : tx('startExam'))),
       h('div', { class: 'cards' },
-        card('{ }', 'Práctica libre', 'Elige un ejercicio concreto de cualquier nivel.', () => screenList()),
-        card('↕', 'Ordenar líneas', 'Reconstruye una solución tocando las líneas. Sin teclado.', () => screenOrder()),
-        card('▾', 'Rellenar huecos', 'Completa operadores y valores de una solución. Sin teclado.', () => screenGaps())),
-      h('p', { class: 'foot' }, 'App creada por ', h('a', { href: 'https://github.com/costapradillo', target: '_blank', rel: 'noopener' }, '@costapradillo'), '. Autoría: los ejercicios, las soluciones de referencia y el código de las pruebas (testers) son obra de ',
-        h('b', null, 'terminal-42s'), ', del repositorio ',
+        card('{ }', tx('cFreeT'), tx('cFreeD'), () => screenList()),
+        card('↕', tx('cOrdT'), tx('cOrdD'), () => screenOrder()),
+        card('▾', tx('cGapT'), tx('cGapD'), () => screenGaps())),
+      h('p', { class: 'foot' }, tx('footA'), h('a', { href: 'https://github.com/costapradillo', target: '_blank', rel: 'noopener' }, '@costapradillo'), tx('footB'),
+        h('b', null, 'terminal-42s'), tx('footC'),
         h('a', { href: 'https://github.com/terminal-42s/42_examshell', target: '_blank', rel: 'noopener' }, 'terminal-42s/42_examshell'),
-        '. «Probar» compila y ejecuta tu código en el propio navegador (clang en WebAssembly): la primera vez descarga unos ' + ASSET_MB + ' MB y después funciona sin conexión.')));
+        tx('footD', ASSET_MB))));
   show(s);
 }
 function card(ic, t, d, fn) {
@@ -342,12 +344,12 @@ function advanceExam() {
   recordPass(exam.picks[exam.level]);
   if (exam.level < 3) {
     const l = exam.level; exam.level++; LS.set('exam', exam);
-    banner('Etapa ' + l + ' superada', 'Siguiente: etapa ' + exam.level, resumeExam);
+    banner(tx('stageDone', l), tx('stageNext', exam.level), resumeExam);
   } else {
     exam.finished = true; exam.total = exam.acc;
     const best = LS.get('best', null); exam.record = !best || exam.total < best; if (exam.record) LS.set('best', exam.total);
     LS.set('exam', exam);
-    banner('¡Examen superado!', fmt(exam.total), screenFinish);
+    banner(tx('examDone'), fmt(exam.total), screenFinish);
   }
 }
 function screenFinish() {
@@ -355,10 +357,10 @@ function screenFinish() {
     h('div', { class: 'scroll' },
       h('div', { class: 'hero' },
         h('div', { class: 'prompt' }, '/> exam finished'),
-        h('h1', null, 'Rango 02 superado'),
-        h('p', null, `Tiempo activo: ${fmt(exam.total)}.` + (exam.record ? ' ¡Nuevo récord!' : ''))),
-      h('div', { class: 'track' }, exam.picks.map((n, l) => h('div', { class: 'node done' }, h('span', { class: 'n' }, 'ETAPA ' + l), h('span', { class: 'ex' }, n)))),
-      h('button', { class: 'btn primary wide', onclick: screenHome }, 'Volver al inicio'))));
+        h('h1', null, tx('rankDone')),
+        h('p', null, tx('activeTime', fmt(exam.total)) + (exam.record ? tx('newRecord') : ''))),
+      h('div', { class: 'track' }, exam.picks.map((n, l) => h('div', { class: 'node done' }, h('span', { class: 'n' }, tx('stage') + l), h('span', { class: 'ex' }, n)))),
+      h('button', { class: 'btn primary wide', onclick: screenHome }, tx('backHome')))));
   setTimeout(confetti, 150);
 }
 
@@ -373,11 +375,11 @@ function screenList() {
       passed.has(e.name) ? h('span', { class: 'tick' }, '✓') : null)));
   };
   draw();
-  show(h('div', { class: 'screen' }, topbar('Práctica libre', 'Elige un ejercicio', screenHome), seg, h('div', { class: 'scroll' }, list)));
+  show(h('div', { class: 'screen' }, topbar(tx('listT'), tx('listSub'), screenHome), seg, h('div', { class: 'scroll' }, list)));
 }
 function topbar(title, sub, back, extra) {
   return h('div', { class: 'top' },
-    h('button', { class: 'back', 'aria-label': 'Volver', onclick: back }, '‹'),
+    h('button', { class: 'back', 'aria-label': tx('back'), onclick: back }, '‹'),
     h('div', { class: 'title' }, h('b', null, title), sub ? h('small', null, sub) : null), extra);
 }
 
@@ -401,7 +403,7 @@ const fsBtn = (t, label, d) => h('button', { type: 'button', 'aria-label': label
 function makeEditor(ex, onChange) {
   const ta = h('textarea', { class: 'editor', id: 'code', spellcheck: 'false', autocapitalize: 'off', autocorrect: 'off', autocomplete: 'off', wrap: 'off', placeholder: `// ${ex.name}.c` });
   ta.value = LS.get('draft:' + ex.name, '');
-  const key = (label, fn, cls) => h('button', { type: 'button', class: cls || '', 'aria-label': label === '⇥' ? 'Tabulador' : label, onpointerdown: e => e.preventDefault(), onclick: fn }, label);
+  const key = (label, fn, cls) => h('button', { type: 'button', class: cls || '', 'aria-label': label === '⇥' ? tx('tabKey') : label, onpointerdown: e => e.preventDefault(), onclick: fn }, label);
   const row1 = h('div', { class: 'keys' }, SYMS.map(s => key(s, () => insertText(ta, s === '⇥' ? '\t' : s))));
   const row2 = h('div', { class: 'keys' }, MACROS.map(([l, t, b]) => key(l, () => insertText(ta, t, b || 0), 'macro')));
   ta.addEventListener('input', e => {
@@ -419,7 +421,7 @@ function makeEditor(ex, onChange) {
   ta.addEventListener('input', sync);
   ta.addEventListener('scroll', () => { pre.scrollTop = ta.scrollTop; pre.scrollLeft = ta.scrollLeft; });
   sync();
-  return { ta, node: h('div', { class: 'panel' }, row1, row2, h('div', { class: 'ed' }, pre, ta), h('div', { class: 'hint-line' }, h('span', null, 'Los tabuladores son tabs reales, como pide la Norma.'), fsBtn('A−', 'Reducir letra', -1), fsBtn('A+', 'Aumentar letra', 1))) };
+  return { ta, node: h('div', { class: 'panel' }, row1, row2, h('div', { class: 'ed' }, pre, ta), h('div', { class: 'hint-line' }, h('span', null, tx('tabNote')), fsBtn('A−', tx('fsDown'), -1), fsBtn('A+', tx('fsUp'), 1))) };
 }
 
 /* ---------- ejercicio ---------- */
@@ -427,30 +429,30 @@ function screenExercise(ex, mode) {
   const isExam = mode === 'exam';
   const editor = makeEditor(ex);
   const clock = h('span', { class: 'clock' }, isExam ? fmt(exam.acc) : '');
-  const tabNames = ['Enunciado', 'Código', 'Casos', 'Resultado'];
+  const tabNames = ['Enunciado', 'Código', 'Casos', 'Resultado'], tabKeys = { Enunciado: 'tabEnunciado', Código: 'tabCodigo', Casos: 'tabCasos', Resultado: 'tabResultado' };
   const panels = {}, tabBtns = [];
   const tabs = h('div', { class: 'tabs', role: 'tablist' });
   const setTab = i => {
     tabBtns.forEach((b, j) => b.setAttribute('aria-selected', String(i === j)));
     tabNames.forEach((n, j) => { panels[n].hidden = i !== j; });
   };
-  tabNames.forEach((n, i) => { const b = h('button', { role: 'tab', onclick: () => setTab(i) }, n); tabBtns.push(b); tabs.append(b); });
+  tabNames.forEach((n, i) => { const b = h('button', { role: 'tab', onclick: () => setTab(i) }, tx(tabKeys[n])); tabBtns.push(b); tabs.append(b); });
 
   // enunciado
   panels.Enunciado = h('div', { class: 'panel' }, h('div', { class: 'pad' }, h('pre', { class: 'sub' }, ex.sub),
-    h('div', { class: 'row', style: 'margin-top:16px' }, h('button', { class: 'btn primary', onclick: () => setTab(1) }, 'Escribir la solución'))));
+    h('div', { class: 'row', style: 'margin-top:16px' }, h('button', { class: 'btn primary', onclick: () => setTab(1) }, tx('writeSol')))));
   panels.Código = editor.node;
 
   // casos
   const cases = h('div', { class: 'pad' },
     h('p', { class: 'note', style: 'margin-top:0' }, ex.main !== null && ex.main !== undefined
-      ? 'El tester compila tu archivo junto con este main.c y compara la salida con la de la solución de referencia.'
-      : 'El tester compila tu programa y compara su salida con la de la solución de referencia, con estos argumentos. Debe compilar con -Wall -Wextra -Werror.'));
-  if (ex.main) cases.append(h('details', null, h('summary', null, 'main.c del tester'), codeBlock(ex.main)));
-  cases.append(h('div', { class: 'lbl' }, `${ex.tests.length} casos · salida esperada`));
+      ? tx('casesNoteMain')
+      : tx('casesNoteProg')));
+  if (ex.main) cases.append(h('details', null, h('summary', null, tx('testerMain')), codeBlock(ex.main)));
+  cases.append(h('div', { class: 'lbl' }, tx('casesExp', ex.tests.length)));
   ex.tests.forEach((t, i) => cases.append(h('details', null,
     h('summary', null, (t.args ? './prog ' + t.args : './prog').slice(0, 140)),
-    h('pre', { class: 'code' }, t.out === '' ? '(no imprime nada)' : t.out.replace(/\n$/, '\n⏎')))));
+    h('pre', { class: 'code' }, t.out === '' ? tx('noOut') : t.out.replace(/\n$/, '\n⏎')))));
   panels.Casos = h('div', { class: 'panel' }, cases);
 
   // resultado
@@ -464,53 +466,53 @@ function screenExercise(ex, mode) {
     if (!tested && !NOWASM) return null;
     const idx = isExam ? exam.level : -1;
     return h('div', { class: 'pass' },
-      h('div', { class: 'big' }, tested ? '¡Todos los casos!' : 'Sin errores básicos'), h('p', null, tested ? 'Compila sin avisos y los ' + lastRun.total + ' casos dan la misma salida que la referencia.' : 'Tu navegador no puede compilar aquí. La comprobación básica no encuentra errores; si has revisado los casos, puedes darlo por bueno.'),
+      h('div', { class: 'big' }, tested ? tx('passAll') : tx('passBasic')), h('p', null, tested ? tx('passAllP', lastRun.total) : tx('passBasicP')),
       h('button', { class: 'btn primary wide', onclick: () => {
-        if (isExam) advanceExam(); else { recordPass(ex.name); banner('¡Superado!', ex.name, screenList); }
-      } }, isExam ? (idx < 3 ? `Superado · pasar al nivel ${idx + 1}` : 'Superado · terminar examen') : 'Marcar como superado'));
+        if (isExam) advanceExam(); else { recordPass(ex.name); banner(tx('passedBanner'), ex.name, screenList); }
+      } }, isExam ? (idx < 3 ? tx('passNext', idx + 1) : tx('passFinish')) : tx('markPassed')));
   };
   const runView = () => {
     const r = lastRun; if (!r) return null;
-    if (r.error) return h('div', { class: 'ai' }, h('b', null, 'Error del compilador'), h('p', { class: 'note' }, r.error));
-    if (!r.compileOk) return h('div', null, h('div', { class: 'lbl' }, 'Compilación'), h('span', { class: 'badge bad' }, 'NO COMPILA'),
-      h('p', { class: 'note' }, 'Se compila con -Wall -Wextra -Werror: un aviso cuenta como error. Fallo en: ' + r.stage + '.'),
+    if (r.error) return h('div', { class: 'ai' }, h('b', null, tx('compErrT')), h('p', { class: 'note' }, r.error));
+    if (!r.compileOk) return h('div', null, h('div', { class: 'lbl' }, tx('compLbl')), h('span', { class: 'badge bad' }, tx('noCompile')),
+      h('p', { class: 'note' }, tx('noCompNote', r.stage)),
       h('pre', { class: 'code diag' }, clip(r.diag, 3000)));
     const allOk = r.pass === r.total && !r.timeout;
-    const nodes = [h('div', { class: 'lbl' }, 'Pruebas'), h('span', { class: 'badge ' + (allOk ? 'ok' : 'bad') }, `${r.pass}/${r.total} CASOS`)];
-    if (r.timeout) nodes.push(h('div', { class: 'msg' }, 'Tu programa no termina con «./prog ' + r.timeout.args + '» (límite 3 s). ¿Bucle infinito?'));
+    const nodes = [h('div', { class: 'lbl' }, tx('testsLbl')), h('span', { class: 'badge ' + (allOk ? 'ok' : 'bad') }, tx('casesBadge', r.pass, r.total))];
+    if (r.timeout) nodes.push(h('div', { class: 'msg' }, tx('timeoutMsg', r.timeout.args)));
     let openOne = false;
     r.cases.forEach(c => {
       const open = !c.same && !openOne; if (open) openOne = true;
       nodes.push(h('details', { open }, h('summary', { class: 'sum ' + (c.same ? 'ok' : 'bad') }, (c.args ? './prog ' + c.args : './prog').slice(0, 140)),
-        c.same ? null : (() => { const [de, dg] = diffPair(clip(c.exp, 1500), clip(c.got, 1500)); return [h('div', { class: 'lbl', style: 'margin:0 10px' }, 'Esperado'), h('pre', { class: 'code exp', html: de }),
-          h('div', { class: 'lbl', style: 'margin:0 10px' }, 'Obtenido'), h('pre', { class: 'code got', html: dg }),
-          c.trap ? h('p', { class: 'note', style: 'margin:0 10px 10px' }, 'El programa se detuvo con un fallo: ' + c.trap) : null]; })()));
+        c.same ? null : (() => { const [de, dg] = diffPair(clip(c.exp, 1500), clip(c.got, 1500)); return [h('div', { class: 'lbl', style: 'margin:0 10px' }, tx('expL')), h('pre', { class: 'code exp', html: de }),
+          h('div', { class: 'lbl', style: 'margin:0 10px' }, tx('gotL')), h('pre', { class: 'code got', html: dg }),
+          c.trap ? h('p', { class: 'note', style: 'margin:0 10px 10px' }, tx('trapNote', c.trap)) : null]; })()));
     });
-    nodes.push(h('p', { class: 'note' }, 'Cada «$» marca un salto de línea. En verde y rojo, lo que difiere; · es un espacio, → un tabulador y ‸ marca dónde falta algo. Se compara la salida estándar completa, como el tester.'));
+    nodes.push(h('p', { class: 'note' }, tx('diffNote')));
     return h('div', null, nodes);
   };
   const renderOut = () => {
     out.replaceChildren(); statusEl = null;
-    if (busy) { statusEl = h('p', { class: 'note', style: 'margin-top:0' }, 'Preparando…'); out.append(statusEl); return; }
-    if (needDl) out.append(h('div', { class: 'dl' }, h('p', null, 'Para compilar y probar tu código se descarga una vez el compilador (clang en WebAssembly). Se guarda en el móvil y después funciona sin conexión.'), downloadControl(() => { needDl = false; probar(); })));
-    if (!lastLocal && !needDl) out.append(h('p', { class: 'note', style: 'margin-top:0' }, 'Pulsa «Probar» para compilar tu código y ejecutarlo con los casos del tester, o «Comprobar» para una revisión rápida sin compilar.'));
+    if (busy) { statusEl = h('p', { class: 'note', style: 'margin-top:0' }, tx('preparing')); out.append(statusEl); return; }
+    if (needDl) out.append(h('div', { class: 'dl' }, h('p', null, tx('dlNote')), downloadControl(() => { needDl = false; probar(); })));
+    if (!lastLocal && !needDl) out.append(h('p', { class: 'note', style: 'margin-top:0' }, tx('hintRun')));
     if (lastLocal) {
       const p = passBlock(); if (p) out.append(p);
       const rv = runView(); if (rv) out.append(rv);
-      out.append(h('div', { class: 'lbl' }, 'Comprobación básica'),
+      out.append(h('div', { class: 'lbl' }, tx('basicLbl')),
         h('ul', { class: 'chk' }, lastLocal.map(r => h('li', { class: r.level }, h('span', { class: 'm' }, r.level === 'ok' ? '✓' : r.level === 'err' ? '✗' : '!'), h('span', null, r.text)))),
-        h('p', { class: 'note' }, 'Esta comprobación no compila: vigila estructura, funciones permitidas, cabeceras y variables sin usar.'));
+        h('p', { class: 'note' }, tx('basicNote')));
     }
     if (aiBox) out.append(aiBox);
     out.append(h('div', { class: 'more' },
-      h('button', { class: 'btn', onclick: showSolution }, 'Ver solución de referencia'),
-      isExam ? h('button', { class: 'btn', onclick: otherExercise }, 'Otro ejercicio de este nivel') : null,
-      h('button', { class: 'btn ghost', onclick: () => (isExam ? screenHome() : screenList()) }, 'Salir')));
+      h('button', { class: 'btn', onclick: showSolution }, tx('refBtn')),
+      isExam ? h('button', { class: 'btn', onclick: otherExercise }, tx('otherEx')) : null,
+      h('button', { class: 'btn ghost', onclick: () => (isExam ? screenHome() : screenList()) }, tx('exit'))));
   };
   const runLocal = () => { lastLocal = checkCode(editor.ta.value, ex); renderOut(); setTab(3); };
   const showSolution = () => {
-    aiBox = h('div', { class: 'ai' }, h('b', null, 'Solución de referencia'),
-      h('p', { class: 'note' }, 'Compara con la tuya.'), codeBlock(ex.ref));
+    aiBox = h('div', { class: 'ai' }, h('b', null, tx('refT')),
+      h('p', { class: 'note' }, tx('refCmp')), codeBlock(ex.ref));
     renderOut(); setTab(3);
   };
   async function probar() {
@@ -521,19 +523,19 @@ function screenExercise(ex, mode) {
     if (!TC.ready && !(await TC.cached())) { needDl = true; renderOut(); return; }
     busy = true; renderOut();
     try { lastRun = await runTests(ex, code, m => { if (statusEl) statusEl.textContent = m; }); }
-    catch (e) { lastRun = { error: String(e.message || e) + ' Si persiste, recarga la página.' }; }
+    catch (e) { lastRun = { error: tx('runErr', String(e.message || e)) }; }
     busy = false; renderOut();
     if (lastRun && lastRun.compileOk && !lastRun.timeout && lastRun.pass === lastRun.total && !lastLocal.some(r => r.level === 'err')) { confetti(28); buzz([30, 40, 30]); }
     else buzz(90);
   }
   const act = h('div', { class: 'actions' },
-    h('button', { class: 'btn', onclick: runLocal }, 'Comprobar'),
-    h('button', { class: 'btn primary', onclick: probar }, 'Probar'));
+    h('button', { class: 'btn', onclick: runLocal }, tx('checkBtn')),
+    h('button', { class: 'btn primary', onclick: probar }, tx('runBtn')));
 
   Object.values(panels).forEach(p => p.hidden = true);
   renderOut();
   const s = h('div', { class: 'screen' },
-    topbar(ex.name, isExam ? `Nivel ${ex.level} · examen` : `Nivel ${ex.level} · práctica`, () => (isExam ? screenHome() : screenList()), isExam ? clock : null),
+    topbar(ex.name, isExam ? tx('levelExam', ex.level) : tx('levelPractice', ex.level), () => (isExam ? screenHome() : screenList()), isExam ? clock : null),
     tabs, panels.Enunciado, panels.Código, panels.Casos, panels.Resultado, act);
   show(s); setTab(0);
   if (isExam) startTicker(clock);
@@ -543,7 +545,7 @@ function screenExercise(ex, mode) {
 const refLines = ref => ref.split('\n').filter(l => l.trim() && !/^\s*#\s*include/.test(l) && !/^\s*(\/\/|\/\*|\*)/.test(l));
 function levelSeg(cur, set) {
   const seg = h('div', { class: 'seg' });
-  const draw = () => seg.replaceChildren(...['all', 0, 1, 2, 3].map(l => h('button', { 'aria-pressed': String(cur() === l), onclick: () => { set(l); draw(); } }, l === 'all' ? 'Todos' : 'N' + l)));
+  const draw = () => seg.replaceChildren(...['all', 0, 1, 2, 3].map(l => h('button', { 'aria-pressed': String(cur() === l), onclick: () => { set(l); draw(); } }, l === 'all' ? tx('all') : 'N' + l)));
   draw(); return seg;
 }
 function screenOrder() {
@@ -551,33 +553,33 @@ function screenOrder() {
   const host = h('div', { class: 'scroll' });
   const seg = levelSeg(() => lightLevel, l => { lightLevel = l; start(); });
   function start() {
-    const ex = pickEx(); if (!ex) { host.replaceChildren(h('p', { class: 'note' }, 'No hay ejercicios cortos en ese nivel.')); return; }
+    const ex = pickEx(); if (!ex) { host.replaceChildren(h('p', { class: 'note' }, tx('noShort'))); return; }
     const lines = refLines(ex.ref);
     let pool = shuffle(lines.map((t, i) => ({ id: i, t }))); if (pool.every((p, i) => p.id === i)) pool.reverse();
     let ans = [], solved = false, marks = null;
     const draw = () => {
       const poolEl = h('div', { class: 'pool' }, pool.map(p => h('button', { class: 'ln', onclick: () => { pool = pool.filter(x => x !== p); ans.push(p); marks = null; draw(); } }, p.t.trim())));
       const ansEl = h('div', { class: 'ans' }, ans.length ? ans.map((p, i) => h('button', { class: 'ln' + (marks ? (marks[i] ? ' ok' : ' bad') : ''), onclick: () => { if (solved) return; ans = ans.filter(x => x !== p); pool.push(p); marks = null; draw(); } },
-        h('span', { class: 'i' }, i + 1), p.t.trim())) : h('span', { class: 'note', style: 'margin:6px' }, 'Toca las líneas de abajo en el orden correcto.'));
+        h('span', { class: 'i' }, i + 1), p.t.trim())) : h('span', { class: 'note', style: 'margin:6px' }, tx('tapLines')));
       host.replaceChildren(...[
-        h('div', { class: 'lbl', style: 'margin-top:0' }, `${ex.name} · nivel ${ex.level}`),
-        h('details', null, h('summary', null, 'Ver enunciado'), h('pre', { class: 'sub', style: 'padding:0 12px 12px' }, ex.sub)),
-        h('div', { class: 'lbl' }, 'Tu orden'), ansEl,
-        solved ? h('div', null, h('div', { class: 'msg' }, 'Correcto. Así queda la solución con su sangrado:'), codeBlock(lines.join('\n')),
-          h('button', { class: 'btn primary wide', onclick: start }, 'Siguiente ejercicio'))
-        : [h('div', { class: 'lbl' }, 'Líneas'), poolEl,
+        h('div', { class: 'lbl', style: 'margin-top:0' }, tx('lvlName', ex.name, ex.level)),
+        h('details', null, h('summary', null, tx('viewSub')), h('pre', { class: 'sub', style: 'padding:0 12px 12px' }, ex.sub)),
+        h('div', { class: 'lbl' }, tx('yourOrder')), ansEl,
+        solved ? h('div', null, h('div', { class: 'msg' }, tx('ordOk')), codeBlock(lines.join('\n')),
+          h('button', { class: 'btn primary wide', onclick: start }, tx('nextEx')))
+        : [h('div', { class: 'lbl' }, tx('linesL')), poolEl,
           h('div', { class: 'row', style: 'margin-top:14px' },
             h('button', { class: 'btn primary', style: 'flex:1', disabled: pool.length > 0, onclick: () => {
               marks = ans.map((p, i) => p.t.trim() === lines[i].trim());
               if (marks.every(Boolean)) solved = true; draw();
-            } }, 'Comprobar'),
-            h('button', { class: 'btn', onclick: start }, 'Otro')),
-          marks && !solved ? h('p', { class: 'note' }, 'En rojo, las líneas que no coinciden con la solución de referencia en esa posición. Toca una línea de tu orden para devolverla.') : null]
+            } }, tx('checkBtn')),
+            h('button', { class: 'btn', onclick: start }, tx('other'))),
+          marks && !solved ? h('p', { class: 'note' }, tx('ordBad')) : null]
       ].flat().filter(Boolean));
     };
     draw();
   }
-  show(h('div', { class: 'screen' }, topbar('Ordenar líneas', 'Reconstruye la solución', screenHome), seg, host));
+  show(h('div', { class: 'screen' }, topbar(tx('ordT'), tx('ordSub'), screenHome), seg, host));
   start();
 }
 
@@ -595,7 +597,7 @@ function screenGaps() {
   const seg = levelSeg(() => lightLevel, l => { lightLevel = l; start(); });
   const CAND = /'(?:\\.|[^'\\])'|\b\d+\b|==|!=|<=|>=|&&|\|\||\+\+|--|(?<![<>-])[<>](?![<>])/g;
   function start() {
-    const ex = pickEx(); if (!ex) { host.replaceChildren(h('p', { class: 'note' }, 'No hay ejercicios en ese nivel.')); return; }
+    const ex = pickEx(); if (!ex) { host.replaceChildren(h('p', { class: 'note' }, tx('noEx'))); return; }
     const lines = ex.ref.split('\n').filter(l => l.trim());
     const cands = [];
     lines.forEach((ln, li) => {
@@ -619,7 +621,7 @@ function screenGaps() {
         frag.push(ln.slice(pos, c.idx));
         const g = GROUPS.find(g => g.re.test(c.t));
         const opts = shuffle([c.t, ...shuffle((g ? g.set : []).filter(x => x !== c.t)).slice(0, 3)]);
-        const sel = h('select', { class: 'gap', 'aria-label': 'Hueco' }, h('option', { value: '' }, '▾'), opts.map(o => h('option', { value: o }, o)));
+        const sel = h('select', { class: 'gap', 'aria-label': tx('gapAria') }, h('option', { value: '' }, '▾'), opts.map(o => h('option', { value: o }, o)));
         sel.dataset.answer = c.t; sels.push(sel); frag.push(sel); pos = c.idx + c.t.length;
       });
       frag.push(ln.slice(pos) + '\n'); code.append(...frag.map(f => typeof f === 'string' ? document.createTextNode(f) : f));
@@ -627,17 +629,17 @@ function screenGaps() {
     const msg = h('div');
     const check = () => {
       let ok = 0; sels.forEach(s => { const good = s.value === s.dataset.answer; s.className = 'gap ' + (good ? 'ok' : 'bad'); if (good) ok++; });
-      msg.replaceChildren(h('div', { class: 'msg' }, `${ok} de ${sels.length} correctos.`));
+      msg.replaceChildren(h('div', { class: 'msg' }, tx('gapsOk', ok, sels.length)));
     };
     const reveal = () => { sels.forEach(s => { s.value = s.dataset.answer; s.className = 'gap ok'; }); msg.replaceChildren(); };
     host.replaceChildren(
-      h('div', { class: 'lbl', style: 'margin-top:0' }, `${ex.name} · nivel ${ex.level}`),
-      h('details', null, h('summary', null, 'Ver enunciado'), h('pre', { class: 'sub', style: 'padding:0 12px 12px' }, ex.sub)),
+      h('div', { class: 'lbl', style: 'margin-top:0' }, tx('lvlName', ex.name, ex.level)),
+      h('details', null, h('summary', null, tx('viewSub')), h('pre', { class: 'sub', style: 'padding:0 12px 12px' }, ex.sub)),
       code, msg,
-      h('div', { class: 'row' }, h('button', { class: 'btn primary', style: 'flex:1', onclick: check }, 'Comprobar'),
-        h('button', { class: 'btn', onclick: reveal }, 'Mostrar'), h('button', { class: 'btn', onclick: start }, 'Otro')));
+      h('div', { class: 'row' }, h('button', { class: 'btn primary', style: 'flex:1', onclick: check }, tx('checkBtn')),
+        h('button', { class: 'btn', onclick: reveal }, tx('reveal')), h('button', { class: 'btn', onclick: start }, tx('other'))));
   }
-  show(h('div', { class: 'screen' }, topbar('Rellenar huecos', 'Operadores y valores', screenHome), seg, host));
+  show(h('div', { class: 'screen' }, topbar(tx('gapT'), tx('gapSub'), screenHome), seg, host));
   start();
 }
 
@@ -647,7 +649,7 @@ async function boot() {
   try { const r = await fetch('data/rank02.json', { cache: 'no-cache' }); if (!r.ok) throw 0; data = await r.json(); LS.set('data', data); }
   catch (e) { data = LS.get('data', null); }
   if (!data) {
-    app.replaceChildren(h('div', { class: 'center' }, h('div', null, h('p', null, 'No se pudieron cargar los ejercicios. Comprueba la conexión.'), h('button', { class: 'btn primary', onclick: () => location.reload() }, 'Reintentar'))));
+    app.replaceChildren(h('div', { class: 'center' }, h('div', null, h('p', null, tx('loadFail')), h('button', { class: 'btn primary', onclick: () => location.reload() }, tx('retryBtn')))));
     return;
   }
   DATA = data;

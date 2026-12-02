@@ -27,7 +27,7 @@ function stripCode(code) {
     if (c === '/' && d === '*') {
       const start = line; i += 2;
       while (i < n && !(code[i] === '*' && code[i + 1] === '/')) { if (code[i] === '\n') { line++; out += '\n'; } i++; }
-      if (i >= n) errors.push({ line: start, msg: 'Comentario /* sin cerrar.' });
+      if (i >= n) errors.push({ line: start, msg: tx('cCommentOpen') });
       i += 2; continue;
     }
     if (c === '"' || c === "'") {
@@ -38,7 +38,7 @@ function stripCode(code) {
         if (code[i] === q) { closed = true; i++; break; }
         i++;
       }
-      if (!closed) errors.push({ line: start, msg: q === '"' ? 'Cadena " sin cerrar.' : "Carácter ' sin cerrar." });
+      if (!closed) errors.push({ line: start, msg: q === '"' ? tx('cStrOpen') : tx('cCharOpen') });
       out += q === '"' ? '""' : "' '"; continue;
     }
     if (c === '\n') line++;
@@ -55,10 +55,10 @@ function balanceErrors(stripped) {
     else if ('({['.includes(c)) stack.push({ c, line });
     else if (pairs[c]) {
       const top = stack.pop();
-      if (!top || top.c !== pairs[c]) { errs.push({ line, msg: `Sobra o no coincide «${c}».` }); return errs; }
+      if (!top || top.c !== pairs[c]) { errs.push({ line, msg: tx('cBalance', c) }); return errs; }
     }
   }
-  if (stack.length) { const t = stack[stack.length - 1]; errs.push({ line: t.line, msg: `«${t.c}» sin cerrar.` }); }
+  if (stack.length) { const t = stack[stack.length - 1]; errs.push({ line: t.line, msg: tx('cUnclosed', t.c) }); }
   return errs;
 }
 
@@ -146,29 +146,29 @@ function unusedLocals(clean) {
 function checkCode(code, ex) {
   const res = [];
   const add = (level, text) => res.push({ level, text });
-  if (!code.trim()) { add('err', 'El archivo está vacío.'); return res; }
+  if (!code.trim()) { add('err', tx('cEmpty')); return res; }
 
   const st = stripCode(code);
-  st.errors.forEach(e => add('err', `Línea ${e.line}: ${e.msg}`));
+  st.errors.forEach(e => add('err', tx('cLine', e.line, e.msg)));
   const bal = balanceErrors(st.text);
-  bal.forEach(e => add('err', `Línea ${e.line}: ${e.msg}`));
+  bal.forEach(e => add('err', tx('cLine', e.line, e.msg)));
   const clean = st.text;
 
   const refHasMain = /\bmain\s*\(/.test(ex.ref);
   const codeHasMain = /\bmain\s*\(/.test(clean);
   if (refHasMain) {
-    if (!codeHasMain) add('err', 'Falta la función main: este ejercicio es un programa.');
-    else add('ok', 'Tiene función main (es un programa).');
+    if (!codeHasMain) add('err', tx('cNoMain'));
+    else add('ok', tx('cHasMain'));
   } else if (codeHasMain) {
-    add('err', 'Defines main, pero el tester ya compila con su propio main.c. Da «multiple definition of main». Bórralo.');
+    add('err', tx('cExtraMain'));
   } else {
     // función requerida
     const name = ex.name;
     const defRe = new RegExp('(^|\\n)[ \\t]*([A-Za-z_][\\w \\t\\*]*?)\\b' + name + '\\s*\\(((?:[^()]|\\([^()]*\\))*)\\)\\s*(\\{|\\n|$)');
     const dm = clean.match(defRe);
-    if (!dm) add('err', `No encuentro la definición de ${name}(…). El nombre debe ser exactamente ese.`);
+    if (!dm) add('err', tx('cNoDef', name));
     else {
-      add('ok', `Define ${name}.`);
+      add('ok', tx('cDefines', name));
       const want = protoFromSub(ex.sub, name);
       if (want) {
         const gotRet = norm(dm[2]).replace(/^(static|extern)\s+/, '');
@@ -176,8 +176,8 @@ function checkCode(code, ex) {
         const sameRet = gotRet.replace(/\s/g, '') === want.ret.replace(/\s/g, '');
         const sameP = gotParams.length === want.params.length &&
           gotParams.every((p, i) => p.replace(/\s/g, '') === want.params[i].replace(/\s/g, ''));
-        if (!sameRet || !sameP) add('warn', `La firma pedida es «${want.ret} ${name}(${want.params.join(', ')})». La tuya parece distinta; si no coincide, no compila con el main.c del tester.`);
-        else add('ok', 'La firma coincide con el enunciado.');
+        if (!sameRet || !sameP) add('warn', tx('cSigWarn', want.ret, name, want.params.join(', ')));
+        else add('ok', tx('cSigOk'));
       }
     }
   }
@@ -193,9 +193,9 @@ function checkCode(code, ex) {
     if (LIBC_HEADERS[f]) used.add(f);
   }
   const bad = [...used].filter(f => !allowed.has(f));
-  bad.forEach(f => add('err', `Usas «${f}», que no está en las funciones permitidas${allowed.size ? ' (' + [...allowed].join(', ') + ')' : ' (ninguna)'}.`));
-  if (!bad.length && used.size) add('ok', 'Sólo usas funciones permitidas.');
-  if (!used.size && !bad.length && !allowed.size) add('ok', 'No usas ninguna función externa, como pide el enunciado.');
+  bad.forEach(f => add('err', tx('cNotAllowed', f, [...allowed])));
+  if (!bad.length && used.size) add('ok', tx('cOnlyAllowed'));
+  if (!used.size && !bad.length && !allowed.size) add('ok', tx('cNoExternal'));
 
   // cabeceras necesarias
   const includes = new Set([...code.matchAll(/#\s*include\s*[<"]([^>"]+)[>"]/g)].map(m => m[1]));
@@ -204,20 +204,20 @@ function checkCode(code, ex) {
     const h = LIBC_HEADERS[f];
     if (!includes.has(h)) { if (!needHdr.has(h)) needHdr.set(h, []); needHdr.get(h).push(f); }
   });
-  needHdr.forEach((fs, h) => add('err', `Falta #include <${h}> para ${fs.join(', ')}. Con -Werror da error de declaración implícita.`));
+  needHdr.forEach((fs, h) => add('err', tx('cHeader', h, fs)));
 
   // main.c del tester ya incluye cabeceras propias (ft_list.h): avisa si falta
   for (const h of Object.keys(ex.headers || {})) {
     if (/\b(t_list|t_point)\b/.test(clean) && !includes.has(h) && h !== 'list.h' && !/t_list\s*;|}\s*t_list/.test(clean)) {
-      add('warn', `Usas tipos de ${h} pero no lo incluyes con #include "${h}".`);
+      add('warn', tx('cTypes', h));
       break;
     }
   }
 
   unusedLocals(clean).forEach(u => add('err', u.kind === 'unused'
-    ? `La variable «${u.id}» está declarada y no se usa. Con -Wall -Wextra -Werror no compila.`
-    : `La variable «${u.id}» se asigna pero nunca se lee. gcc la rechaza con -Wall -Werror (-Wunused-but-set-variable).`));
-  if (!res.some(r => r.level === 'err')) add('ok', 'Sin errores básicos de estructura.');
+    ? tx('cUnused', u.id)
+    : tx('cSet', u.id)));
+  if (!res.some(r => r.level === 'err')) add('ok', tx('cAllOk'));
   return res;
 }
 

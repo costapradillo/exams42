@@ -15,6 +15,7 @@ Creada por [@costapradillo](https://github.com/costapradillo).
 - Editor con resaltado de sintaxis de C y barra de símbolos pensada para el teclado del móvil.
 - PWA: la primera vez que pulsas «Probar» se descargan ~18 MB (el compilador); queda en caché y funciona sin conexión. Se puede añadir a la pantalla de inicio.
 - Tema claro/oscuro según el sistema.
+- Interfaz en **español e inglés**: botón ES/EN en la portada (por defecto, el idioma del navegador). Los enunciados de los ejercicios están en inglés, como en el original.
 
 ## Autoría
 
@@ -51,11 +52,12 @@ Created by [@costapradillo](https://github.com/costapradillo).
 
 - **Exam**: 4 consecutive stages, one random exercise per level, timer, day streak and best time.
 - **Free practice**, **Order the lines** and **Fill the gaps** (no keyboard needed).
-- **Probar** (Run): compiles with `-Wall -Wextra -Werror` and compares your program's output with the reference solution's on every tester case.
-- **Comprobar** (Check): instant check without compiling (allowed functions, signature, unused variables…).
+- **Run** (*Probar* in Spanish): compiles with `-Wall -Wextra -Werror` and compares your program's output with the reference solution's on every tester case.
+- **Check** (*Comprobar* in Spanish): instant check without compiling (allowed functions, signature, unused variables…).
 - Editor with C syntax highlighting and a symbol bar designed for phone keyboards.
-- PWA: the first time you press "Probar" it downloads ~18 MB (the compiler); it is cached and works offline. Can be added to the home screen.
+- PWA: the first time you press "Run" it downloads ~18 MB (the compiler); it is cached and works offline. Can be added to the home screen.
 - Light/dark theme following the system.
+- Interface in **Spanish and English**: ES/EN button on the start screen (defaults to the browser language). Exercise statements are in English, as in the original.
 
 ### Credits
 
@@ -74,6 +76,6 @@ Requires `gcc`. Generates statements, solutions and expected outputs from the or
 
 ### Known limitations
 
-- Clang 8 (WASI, 32-bit) is not gcc. Warnings match in almost every case; the exception, "variable set but not used", is covered by the basic checker. Tested on 159 faulty variants of the solutions, the verdict matched gcc in 156; in 3 undefined-behaviour cases "Probar" accepted a solution that gcc rejects.
+- Clang 8 (WASI, 32-bit) is not gcc. Warnings match in almost every case; the exception, "variable set but not used", is covered by the basic checker. Tested on 159 faulty variants of the solutions, the verdict matched gcc in 156; in 3 undefined-behaviour cases "Run" accepted a solution that gcc rejects.
 - 3 s limit per case; if your program does not terminate, the compiler is restarted.
 - The reference solution of `ft_range` in the original repo uses `abs()` although the statement only allows `malloc`; the checker flags it.

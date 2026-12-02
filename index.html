@@ -7,7 +7,7 @@
 <meta name="theme-color" content="#DCE8CC" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#07100B" media="(prefers-color-scheme: dark)">
 <meta name="description" content="Simulador del examen de 42, Rango 02, que compila y prueba tu C en el navegador.">
-<script>try{var t=JSON.parse(localStorage.getItem('xs02:theme'));if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+<script>try{var t=JSON.parse(localStorage.getItem('xs02:theme'));if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t)}catch(e){}try{var l=JSON.parse(localStorage.getItem('xs02:lang'));document.documentElement.lang=(l==='es'||l==='en')?l:(/^es/i.test(navigator.language||'')?'es':'en')}catch(e){}</script>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -15,6 +15,7 @@
 </head>
 <body>
 <div id="app"><div class="center">Cargando ejercicios…</div></div>
+<script src="js/i18n.js"></script>
 <script src="js/checker.js"></script>
 <script src="js/app.js"></script>
 <script>if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));</script>
