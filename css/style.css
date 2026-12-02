@@ -128,9 +128,18 @@ pre.code,.code{white-space:pre;overflow:auto;background:var(--code-bg);border:2p
 textarea.editor::placeholder{color:var(--muted);opacity:.7}
 textarea.editor{resize:none;outline:0;background:transparent;color:transparent;caret-color:var(--accent)}
 .keys[hidden],.kb[hidden]{display:none}
-.kb{display:flex;flex-direction:column;gap:5px;padding:6px 4px max(6px,env(safe-area-inset-bottom));background:var(--surface);border-top:2px solid var(--line);user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:manipulation}
+.sug{display:flex;align-items:center;gap:6px;min-height:38px;padding:4px 8px;background:var(--surface);border-top:2px solid var(--line);overflow-x:auto;scrollbar-width:none}
+.sug::-webkit-scrollbar{display:none}
+.sug button{flex:none;height:30px;padding:0 11px;border:2px solid var(--line);border-radius:3px;background:var(--code-bg);color:var(--ink);font:500 13px var(--font-mono);box-shadow:0 2px 0 var(--shadow);touch-action:manipulation}
+.sug button.first{border-color:var(--accent);color:var(--accent);background:var(--accent-soft)}
+.sug .hintx{font-size:12px;color:var(--muted);white-space:nowrap}
+.sc{display:flex;flex-direction:column;gap:4px;padding:5px 4px 0;background:var(--surface);user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.sc .r{display:flex;gap:4px}
+.sc button{flex:1 1 0;min-width:0;height:33px;padding:0;border:2px solid var(--accent);border-radius:3px;background:var(--accent-soft);color:var(--accent);font:600 11px var(--font-mono);letter-spacing:-.2px;white-space:nowrap;overflow:hidden;box-shadow:0 2px 0 var(--shadow);-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+.sc button:active{background:var(--accent);color:var(--surface);transform:translateY(2px);box-shadow:none}
+.kb{display:flex;flex-direction:column;gap:5px;padding:5px 4px max(6px,env(safe-area-inset-bottom));background:var(--surface);user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:manipulation}
 .kb .r{display:flex;gap:4px}
-.kb button{min-width:0;height:42px;padding:0;border:2px solid var(--line);border-radius:3px;background:var(--code-bg);color:var(--ink);font:500 17px var(--font-mono);box-shadow:0 2px 0 var(--shadow);-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+.kb button{min-width:0;height:38px;padding:0;border:2px solid var(--line);border-radius:3px;background:var(--code-bg);color:var(--ink);font:500 17px var(--font-mono);box-shadow:0 2px 0 var(--shadow);-webkit-tap-highlight-color:transparent;touch-action:manipulation}
 .kb button.fn{color:var(--accent);font-size:15px}
 .kb button.on{background:var(--accent-soft)}
 .kb button:active{background:var(--accent-soft);transform:translateY(2px);box-shadow:none}

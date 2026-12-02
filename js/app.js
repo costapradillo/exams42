@@ -401,11 +401,6 @@ let edFs = Math.min(22, Math.max(12, LS.get('fs', 15)));
 const applyFs = () => document.documentElement.style.setProperty('--ed-fs', edFs + 'px');
 applyFs();
 const SYMS = ['⇥', '{', '}', '(', ')', '[', ']', ';', '*', '&', '"', "'", '\\', '#', '<', '>', '=', '+', '-', '!', '|', '%', '/', ',', '.', '->', '&&', '||', '==', '!=', '<=', '>=', '++', '--', "'\\0'", "'\\n'"];
-const MACROS = [
-  ['#include <unistd.h>', '#include <unistd.h>\n'], ['#include <stdlib.h>', '#include <stdlib.h>\n'],
-  ['main(ac, av)', 'int\tmain(int ac, char **av)\n{\n\t\n}\n', 4], ['{ }↵', '{\n\t\n}', 2], ['while', 'while ()', 1], ['if', 'if ()', 1],
-  ['write(1,&c,1)', 'write(1, &c, 1);'], ['return', 'return ();', 2]
-];
 function insertText(ta, text, back) {
   ta.focus();
   let ok = false; try { ok = document.execCommand('insertText', false, text); } catch (e) {}
@@ -413,21 +408,58 @@ function insertText(ta, text, back) {
   if (back) { const p = ta.selectionStart - back; ta.setSelectionRange(p, p); }
 }
 const fsBtn = (t, label, d) => h('button', { type: 'button', 'aria-label': label, onclick: () => { edFs = Math.min(22, Math.max(12, edFs + d)); LS.set('fs', edFs); applyFs(); } }, t);
-/* Teclado propio (sustituye al del móvil): capa de letras y capa de símbolos. Cadena = tecla de carácter; objeto = tecla de función (w = ancho relativo). */
-const QUICK = [':', '?', '~', '^', '#', '->', '&&', '||', '==', '!=', '<=', '>=', '++', '--', "'\\0'", "'\\n'"];
-const KB_BOTTOM = (first) => [{ f: first, w: 1.4 }, { f: 'tab' }, first === 'sym' ? '_' : '-', { f: 'space', w: 2 }, ',', '.', { f: 'left' }, { f: 'right' }, { f: 'enter', w: 1.4 }];
+/* Teclado propio para programar en C (sustituye al del móvil).
+   - Atajos siempre visibles: [etiqueta, texto, retroceso del cursor].
+   - Autocompletado: escribe el inicio de una palabra y pulsa ⇥ (o toca la sugerencia).
+   - Teclas de carácter = cadena; teclas de función = objeto (f = función, w = ancho relativo). */
+const MAIN = 'int\tmain(int ac, char **av)\n{\n\t\n}\n';
+const SC = [
+  [['if', 'if ()', 1], ['else', 'else'], ['while', 'while ()', 1], ['return', 'return ();', 2], ['{ }↵', '{\n\t\n}', 2], ['break', 'break;'], ['NULL', 'NULL'], ['main', MAIN, 3]],
+  ['++', '--', '->', '&&', '||', '==', '!=', '<=', '>='].map(o => [o, o]),
+  [['int', 'int\t'], ['char', 'char\t'], ['char*', 'char\t*'], ['void', 'void\t'], ['malloc', 'malloc()', 1], ['write', 'write(1, &c, 1);'], ['unistd', '#include <unistd.h>\n'], ['stdlib', '#include <stdlib.h>\n']]
+];
+/* Palabras que se autocompletan con ⇥ (las exactas cuyo texto coincide no hacen nada: ⇥ inserta un tab). */
+const SNIP = [
+  ['if', 'if ()', 1], ['while', 'while ()', 1], ['return', 'return ();', 2], ['break', 'break;'], ['continue', 'continue;'], ['else', 'else'],
+  ['int', 'int\t'], ['char', 'char\t'], ['void', 'void\t'], ['size_t', 'size_t\t'], ['unsigned', 'unsigned\t'], ['static', 'static\t'], ['struct', 'struct\t'],
+  ['sizeof', 'sizeof()', 1], ['malloc', 'malloc()', 1], ['free', 'free();', 2], ['write', 'write(1, &c, 1);'], ['main', MAIN, 3], ['NULL', 'NULL'],
+  ['#include <unistd.h>', '#include <unistd.h>\n'], ['#include <stdlib.h>', '#include <stdlib.h>\n']
+];
+const KB_BOTTOM = nxt => [{ f: nxt, w: 1.4 }, { f: 'tab' }, nxt === 'sym' ? '_' : '-', { f: 'space', w: 2 }, ',', '.', { f: 'left' }, { f: 'right' }, { f: 'enter', w: 1.4 }];
 const KB = {
   abc: [[...'qwertyuiop'], [...'asdfghjkl;'], [{ f: 'shift', w: 1.5 }, ...'zxcvbnm', { f: 'bksp', w: 1.5 }], KB_BOTTOM('sym')],
-  sym: [[...'1234567890'], [...'{}()[]<>=+'], [...'*&|!%/\\"\'', { f: 'bksp', w: 1.2 }], KB_BOTTOM('abc')]
+  sym: [[...'1234567890'], [...'{}()[]<>=+'], [...'*&|!%/\\"\'', { f: 'bksp', w: 1.2 }], KB_BOTTOM('sym2')],
+  sym2: [[...'#?:~^@$`'], ['<<', '>>', '+=', '-=', '|=', '&=', "'\\0'", "'\\n'"], ['<=', '>=', '!=', '&&', '||', '->', { f: 'bksp', w: 1.2 }], KB_BOTTOM('abc')]
 };
+const NEXT_LAYER = { abc: 'sym', sym: 'sym2', sym2: 'abc' };
 function makeEditor(ex, onChange) {
   const ta = h('textarea', { class: 'editor', id: 'code', spellcheck: 'false', autocapitalize: 'off', autocorrect: 'off', autocomplete: 'off', wrap: 'off', inputmode: 'none', placeholder: `// ${ex.name}.c` });
   ta.value = LS.get('draft:' + ex.name, '');
   let noAuto = false, native = LS.get('nativekb', false), layer = 'abc', shift = 0, rt = 0, ri = 0;
-  const ins = (t, back) => { noAuto = true; try { insertText(ta, t, back); } finally { noAuto = false; } };
+  const sug = h('div', { class: 'sug' });
+  const word = () => { if (ta.selectionStart !== ta.selectionEnd) return ''; const m = /[#\w]+$/.exec(ta.value.slice(0, ta.selectionStart)); return m ? m[0] : ''; };
+  const cands = () => {
+    const w = word(); if (!w) return [];
+    const res = [], seen = new Set(), add = (k, t, b) => { if (!seen.has(k)) { seen.add(k); res.push({ k, t, b: b || 0 }); } };
+    SNIP.forEach(([k, t, b]) => { if (k === w && t !== k) add(k, t, b); });
+    if (w.length >= 2 || w === '#') {
+      SNIP.forEach(([k, t, b]) => { if (k !== w && k.startsWith(w)) add(k, t, b); });
+      if (w.length >= 2) [...new Set(ta.value.match(/[A-Za-z_]\w{2,}/g) || [])].forEach(id => { if (id !== w && id.startsWith(w) && !SNIP.some(x => x[0] === id)) add(id, id); });
+    }
+    return res.slice(0, 5);
+  };
+  const updateSug = () => {
+    const c = cands();
+    sug.replaceChildren(...(c.length ? c.map((x, i) => h('button', { type: 'button', class: i ? '' : 'first', onpointerdown: e => { e.preventDefault(); accept(x); }, onclick: e => { if (e.detail === 0) accept(x); } }, x.k)) : [h('span', { class: 'hintx' }, tx('sugHint'))]));
+  };
+  const ins = (t, back) => { noAuto = true; try { insertText(ta, t, back); } finally { noAuto = false; } updateSug(); };
+  function accept(c) { const e = ta.selectionStart; ta.focus(); ta.setSelectionRange(e - word().length, e); ins(c.t, c.b); }
+  const tabKey = () => { const c = cands(); if (c.length) accept(c[0]); else ins('\t'); };
   const key = (label, fn, cls) => h('button', { type: 'button', class: cls || '', 'aria-label': label === '⇥' ? tx('tabKey') : label, onpointerdown: e => e.preventDefault(), onclick: fn }, label);
-  const row1 = h('div', { class: 'keys' }, SYMS.map(s => key(s, () => ins(s === '⇥' ? '\t' : s))));
-  const row2 = h('div', { class: 'keys' }, [...QUICK.map(s => key(s, () => ins(s))), ...MACROS.map(([l, t, b]) => key(l, () => ins(t, b || 0), 'macro'))]);
+  const row1 = h('div', { class: 'keys' }, SYMS.map(s => key(s, () => (s === '⇥' ? tabKey() : ins(s)))));
+  const stopRep = () => { clearTimeout(rt); clearInterval(ri); };
+  const scBtn = ([l, t, b]) => h('button', { type: 'button', 'aria-label': l, onpointerdown: e => { e.preventDefault(); ins(t, b || 0); }, onclick: e => { if (e.detail === 0) ins(t, b || 0); } }, l);
+  const sc = h('div', { class: 'sc', oncontextmenu: e => e.preventDefault() }, SC.map(r => h('div', { class: 'r' }, r.map(scBtn))));
 
   const del = () => {
     ta.focus();
@@ -435,12 +467,13 @@ function makeEditor(ex, onChange) {
     if (s === e && s === 0) return;
     let ok = false; try { ok = document.execCommand('delete'); } catch (err) {}
     if (!ok) { ta.setRangeText('', s === e ? s - 1 : s, e, 'end'); ta.dispatchEvent(new Event('input', { bubbles: true })); }
+    updateSug();
   };
   const move = d => {
     ta.focus();
     const s = ta.selectionStart, e = ta.selectionEnd;
     const p = s !== e ? (d < 0 ? s : e) : Math.max(0, Math.min(ta.value.length, s + d));
-    ta.setSelectionRange(p, p);
+    ta.setSelectionRange(p, p); updateSug();
   };
   const enter = () => {
     const p = ta.selectionStart, line = ta.value.slice(0, p).split('\n').pop();
@@ -448,7 +481,6 @@ function makeEditor(ex, onChange) {
     if (open && close) ins('\n' + ind + '\t\n' + ind, ind.length + 1);
     else ins('\n' + ind + (open ? '\t' : ''));
   };
-  const stopRep = () => { clearTimeout(rt); clearInterval(ri); };
   const kb = h('div', { class: 'kb', oncontextmenu: e => e.preventDefault() });
   const mk = d => {
     const f = typeof d === 'string' ? null : d.f, w = (f && d.w) || 1;
@@ -458,11 +490,10 @@ function makeEditor(ex, onChange) {
     else if (f === 'bksp') { label = '⌫'; aria = tx('kbBksp'); cls = 'fn'; rep = true; fn = del; }
     else if (f === 'left') { label = '←'; aria = tx('kbLeft'); cls = 'fn'; rep = true; fn = () => move(-1); }
     else if (f === 'right') { label = '→'; aria = tx('kbRight'); cls = 'fn'; rep = true; fn = () => move(1); }
-    else if (f === 'tab') { label = '⇥'; aria = tx('tabKey'); cls = 'fn'; fn = () => ins('\t'); }
+    else if (f === 'tab') { label = '⇥'; aria = tx('tabKey'); cls = 'fn'; fn = tabKey; }
     else if (f === 'space') { label = '␣'; aria = tx('kbSpace'); fn = () => ins(' '); }
     else if (f === 'enter') { label = '↵'; aria = tx('kbEnter'); cls = 'fn'; fn = enter; }
-    else if (f === 'sym') { label = '123'; aria = tx('kbSym'); cls = 'fn'; fn = () => { layer = 'sym'; render(); }; }
-    else if (f === 'abc') { label = 'abc'; aria = tx('kbAbc'); cls = 'fn'; fn = () => { layer = 'abc'; render(); }; }
+    else { label = f === 'abc' ? 'abc' : f === 'sym' ? '123' : '#+='; aria = tx(f === 'abc' ? 'kbAbc' : 'kbSym'); cls = 'fn'; fn = () => { layer = f; render(); }; }
     return h('button', {
       type: 'button', class: cls, style: `flex:${w} 1 0`, 'aria-label': aria,
       onpointerdown: e => { e.preventDefault(); stopRep(); fn(); if (rep) rt = setTimeout(() => { ri = setInterval(fn, 55); }, 380); },
@@ -474,7 +505,10 @@ function makeEditor(ex, onChange) {
   render();
   const kbBtn = h('button', { type: 'button', 'aria-label': tx('kbNative'), onclick: () => { native = !native; LS.set('nativekb', native); ta.blur(); applyKb(); if (native) ta.focus(); } }, '⌨');
   function applyKb() { ta.setAttribute('inputmode', native ? 'text' : 'none'); kb.hidden = native; row1.hidden = !native; kbBtn.setAttribute('aria-pressed', String(native)); }
-  applyKb();
+  applyKb(); updateSug();
+  ta.addEventListener('keydown', e => { if (e.key === 'Tab' && !e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey) { e.preventDefault(); tabKey(); } });
+  ta.addEventListener('pointerup', () => setTimeout(updateSug, 0));
+  ta.addEventListener('keyup', updateSug);
 
   ta.addEventListener('input', e => {
     if (!noAuto && (e.inputType === 'insertLineBreak' || e.inputType === 'insertParagraph')) {
@@ -484,6 +518,7 @@ function makeEditor(ex, onChange) {
       if (/\{\s*$/.test(prev)) ind += '\t';
       if (ind) ins(ind);
     }
+    updateSug();
     LS.set('draft:' + ex.name, ta.value); if (onChange) onChange();
   });
   const pre = h('pre', { 'aria-hidden': 'true' });
@@ -491,7 +526,7 @@ function makeEditor(ex, onChange) {
   ta.addEventListener('input', sync);
   ta.addEventListener('scroll', () => { pre.scrollTop = ta.scrollTop; pre.scrollLeft = ta.scrollLeft; });
   sync();
-  return { ta, node: h('div', { class: 'panel' }, row1, row2, h('div', { class: 'ed' }, pre, ta), h('div', { class: 'hint-line' }, h('span', null, tx('tabNote')), kbBtn, fsBtn('A−', tx('fsDown'), -1), fsBtn('A+', tx('fsUp'), 1)), kb) };
+  return { ta, node: h('div', { class: 'panel' }, row1, h('div', { class: 'ed' }, pre, ta), h('div', { class: 'hint-line' }, h('span', null, tx('tabNote')), kbBtn, fsBtn('A−', tx('fsDown'), -1), fsBtn('A+', tx('fsUp'), 1)), sug, sc, kb) };
 }
 
 /* ---------- ejercicio ---------- */

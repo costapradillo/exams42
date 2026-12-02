@@ -12,7 +12,7 @@ Creada por [@costapradillo](https://github.com/costapradillo).
 - **Práctica libre**, **Ordenar líneas** y **Rellenar huecos** (sin teclado).
 - **Probar**: compila con `-Wall -Wextra -Werror` y compara la salida de tu programa con la de la solución de referencia en todos los casos del tester.
 - **Comprobar**: revisión instantánea sin compilar (funciones permitidas, firma, variables sin usar…).
-- Editor con resaltado de sintaxis de C y **teclado propio para programar** (letras, números y símbolos de C a un toque) que sustituye al del móvil y no tapa la pantalla; un botón permite volver al teclado nativo.
+- Editor con resaltado de sintaxis de C y **teclado propio para programar** que sustituye al del móvil y no tapa la pantalla: atajos siempre a la vista (`if ()`, `while ()`, `return ();`, `++`, `->`, `&&`, `int`, `main`, `write`…), **autocompletado con ⇥** (escribe `wh` y pulsa ⇥ → `while ()`) y un botón para volver al teclado nativo.
 - PWA: la primera vez que pulsas «Probar» se descargan ~18 MB (el compilador); queda en caché y funciona sin conexión. Se puede añadir a la pantalla de inicio.
 - Tema claro/oscuro según el sistema.
 - Interfaz en **español e inglés**: botón ES/EN en la portada (por defecto, el idioma del navegador). Los enunciados de los ejercicios están en inglés, como en el original.
@@ -54,7 +54,7 @@ Created by [@costapradillo](https://github.com/costapradillo).
 - **Free practice**, **Order the lines** and **Fill the gaps** (no keyboard needed).
 - **Run** (*Probar* in Spanish): compiles with `-Wall -Wextra -Werror` and compares your program's output with the reference solution's on every tester case.
 - **Check** (*Comprobar* in Spanish): instant check without compiling (allowed functions, signature, unused variables…).
-- Editor with C syntax highlighting and a **built-in coding keyboard** (letters, digits and C symbols one tap away) that replaces the phone's keyboard so it never covers the screen; a button switches back to the native one.
+- Editor with C syntax highlighting and a **built-in coding keyboard** that replaces the phone's keyboard so it never covers the screen: always-visible shortcuts (`if ()`, `while ()`, `return ();`, `++`, `->`, `&&`, `int`, `main`, `write`…), **⇥ autocomplete** (type `wh` and press ⇥ → `while ()`) and a button to switch back to the native keyboard.
 - PWA: the first time you press "Run" it downloads ~18 MB (the compiler); it is cached and works offline. Can be added to the home screen.
 - Light/dark theme following the system.
 - Interface in **Spanish and English**: ES/EN button on the start screen (defaults to the browser language). Exercise statements are in English, as in the original.
