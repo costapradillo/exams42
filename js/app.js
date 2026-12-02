@@ -235,8 +235,21 @@ function themeButton() {
   b.addEventListener('click', () => { theme = THEMES[(THEMES.indexOf(theme) + 1) % 3]; LS.set('theme', theme); applyTheme(theme); draw(); buzz(15); });
   draw(); return b;
 }
+/* banderas en pixel art (12×8): R rojo, Y amarillo, B azul, W blanco */
+const FLAGS = {
+  es: ['RRRRRRRRRRRR', 'RRRRRRRRRRRR', 'YYYYYYYYYYYY', 'YYYRRYYYYYYY', 'YYYRRYYYYYYY', 'YYYYYYYYYYYY', 'RRRRRRRRRRRR', 'RRRRRRRRRRRR'],
+  en: ['WBBBWRRWBBBW', 'BWBBWRRWBBWB', 'BWWWWRRWWWWB', 'RRRRRRRRRRRR', 'RRRRRRRRRRRR', 'BWWWWRRWWWWB', 'BWBBWRRWBBWB', 'WBBBWRRWBBBW']
+};
+const FLAG_COL = { R: '#C8102E', Y: '#FFC400', B: '#1F3A93', W: '#FFFFFF' };
+function pixelFlag(code) {
+  let r = '';
+  FLAGS[code].forEach((row, y) => { for (const m of row.matchAll(/(.)\1*/g)) r += `<rect x="${m.index}" y="${y}" width="${m[0].length}" height="1" fill="${FLAG_COL[m[1]]}"/>`; });
+  return `<svg viewBox="0 0 12 8" shape-rendering="crispEdges" aria-hidden="true">${r}</svg>`;
+}
+/* muestra la bandera del idioma al que se cambia */
 function langButton() {
-  return h('button', { class: 'theme lang', type: 'button', 'aria-label': tx('langLabel'), title: tx('langLabel'), onclick: () => { setLang(LANG === 'es' ? 'en' : 'es'); buzz(15); screenHome(); } }, tx('langBtn'));
+  const to = LANG === 'es' ? 'en' : 'es';
+  return h('button', { class: 'theme lang', type: 'button', 'aria-label': tx('langLabel'), title: tx('langLabel'), html: pixelFlag(to), onclick: () => { setLang(to); buzz(15); screenHome(); } });
 }
 
 /* ---------- progreso: racha, récord, título ---------- */
