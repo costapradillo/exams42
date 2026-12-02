@@ -413,19 +413,76 @@ function insertText(ta, text, back) {
   if (back) { const p = ta.selectionStart - back; ta.setSelectionRange(p, p); }
 }
 const fsBtn = (t, label, d) => h('button', { type: 'button', 'aria-label': label, onclick: () => { edFs = Math.min(22, Math.max(12, edFs + d)); LS.set('fs', edFs); applyFs(); } }, t);
+/* Teclado propio (sustituye al del móvil): capa de letras y capa de símbolos. Cadena = tecla de carácter; objeto = tecla de función (w = ancho relativo). */
+const QUICK = [':', '?', '~', '^', '#', '->', '&&', '||', '==', '!=', '<=', '>=', '++', '--', "'\\0'", "'\\n'"];
+const KB_BOTTOM = (first) => [{ f: first, w: 1.4 }, { f: 'tab' }, first === 'sym' ? '_' : '-', { f: 'space', w: 2 }, ',', '.', { f: 'left' }, { f: 'right' }, { f: 'enter', w: 1.4 }];
+const KB = {
+  abc: [[...'qwertyuiop'], [...'asdfghjkl;'], [{ f: 'shift', w: 1.5 }, ...'zxcvbnm', { f: 'bksp', w: 1.5 }], KB_BOTTOM('sym')],
+  sym: [[...'1234567890'], [...'{}()[]<>=+'], [...'*&|!%/\\"\'', { f: 'bksp', w: 1.2 }], KB_BOTTOM('abc')]
+};
 function makeEditor(ex, onChange) {
-  const ta = h('textarea', { class: 'editor', id: 'code', spellcheck: 'false', autocapitalize: 'off', autocorrect: 'off', autocomplete: 'off', wrap: 'off', placeholder: `// ${ex.name}.c` });
+  const ta = h('textarea', { class: 'editor', id: 'code', spellcheck: 'false', autocapitalize: 'off', autocorrect: 'off', autocomplete: 'off', wrap: 'off', inputmode: 'none', placeholder: `// ${ex.name}.c` });
   ta.value = LS.get('draft:' + ex.name, '');
+  let noAuto = false, native = LS.get('nativekb', false), layer = 'abc', shift = 0, rt = 0, ri = 0;
+  const ins = (t, back) => { noAuto = true; try { insertText(ta, t, back); } finally { noAuto = false; } };
   const key = (label, fn, cls) => h('button', { type: 'button', class: cls || '', 'aria-label': label === '⇥' ? tx('tabKey') : label, onpointerdown: e => e.preventDefault(), onclick: fn }, label);
-  const row1 = h('div', { class: 'keys' }, SYMS.map(s => key(s, () => insertText(ta, s === '⇥' ? '\t' : s))));
-  const row2 = h('div', { class: 'keys' }, MACROS.map(([l, t, b]) => key(l, () => insertText(ta, t, b || 0), 'macro')));
+  const row1 = h('div', { class: 'keys' }, SYMS.map(s => key(s, () => ins(s === '⇥' ? '\t' : s))));
+  const row2 = h('div', { class: 'keys' }, [...QUICK.map(s => key(s, () => ins(s))), ...MACROS.map(([l, t, b]) => key(l, () => ins(t, b || 0), 'macro'))]);
+
+  const del = () => {
+    ta.focus();
+    const s = ta.selectionStart, e = ta.selectionEnd;
+    if (s === e && s === 0) return;
+    let ok = false; try { ok = document.execCommand('delete'); } catch (err) {}
+    if (!ok) { ta.setRangeText('', s === e ? s - 1 : s, e, 'end'); ta.dispatchEvent(new Event('input', { bubbles: true })); }
+  };
+  const move = d => {
+    ta.focus();
+    const s = ta.selectionStart, e = ta.selectionEnd;
+    const p = s !== e ? (d < 0 ? s : e) : Math.max(0, Math.min(ta.value.length, s + d));
+    ta.setSelectionRange(p, p);
+  };
+  const enter = () => {
+    const p = ta.selectionStart, line = ta.value.slice(0, p).split('\n').pop();
+    const ind = (line.match(/^[\t ]*/) || [''])[0], open = /\{\s*$/.test(line), close = /^[ \t]*\}/.test(ta.value.slice(ta.selectionEnd));
+    if (open && close) ins('\n' + ind + '\t\n' + ind, ind.length + 1);
+    else ins('\n' + ind + (open ? '\t' : ''));
+  };
+  const stopRep = () => { clearTimeout(rt); clearInterval(ri); };
+  const kb = h('div', { class: 'kb', oncontextmenu: e => e.preventDefault() });
+  const mk = d => {
+    const f = typeof d === 'string' ? null : d.f, w = (f && d.w) || 1;
+    let label = d, fn, aria = d, cls = '', rep = false;
+    if (!f) { label = layer === 'abc' && shift ? d.toUpperCase() : d; aria = label; fn = () => { ins(label); if (shift === 1) { shift = 0; render(); } }; }
+    else if (f === 'shift') { label = shift === 2 ? '⇪' : '⇧'; aria = tx('kbShift'); cls = 'fn' + (shift ? ' on' : ''); fn = () => { shift = (shift + 1) % 3; render(); }; }
+    else if (f === 'bksp') { label = '⌫'; aria = tx('kbBksp'); cls = 'fn'; rep = true; fn = del; }
+    else if (f === 'left') { label = '←'; aria = tx('kbLeft'); cls = 'fn'; rep = true; fn = () => move(-1); }
+    else if (f === 'right') { label = '→'; aria = tx('kbRight'); cls = 'fn'; rep = true; fn = () => move(1); }
+    else if (f === 'tab') { label = '⇥'; aria = tx('tabKey'); cls = 'fn'; fn = () => ins('\t'); }
+    else if (f === 'space') { label = '␣'; aria = tx('kbSpace'); fn = () => ins(' '); }
+    else if (f === 'enter') { label = '↵'; aria = tx('kbEnter'); cls = 'fn'; fn = enter; }
+    else if (f === 'sym') { label = '123'; aria = tx('kbSym'); cls = 'fn'; fn = () => { layer = 'sym'; render(); }; }
+    else if (f === 'abc') { label = 'abc'; aria = tx('kbAbc'); cls = 'fn'; fn = () => { layer = 'abc'; render(); }; }
+    return h('button', {
+      type: 'button', class: cls, style: `flex:${w} 1 0`, 'aria-label': aria,
+      onpointerdown: e => { e.preventDefault(); stopRep(); fn(); if (rep) rt = setTimeout(() => { ri = setInterval(fn, 55); }, 380); },
+      onpointerup: stopRep, onpointercancel: stopRep, onpointerleave: stopRep,
+      onclick: e => { if (e.detail === 0) fn(); } /* activación con teclado físico / lector */
+    }, label);
+  };
+  function render() { stopRep(); kb.replaceChildren(...KB[layer].map(r => h('div', { class: 'r' }, r.map(d => mk(d))))); }
+  render();
+  const kbBtn = h('button', { type: 'button', 'aria-label': tx('kbNative'), onclick: () => { native = !native; LS.set('nativekb', native); ta.blur(); applyKb(); if (native) ta.focus(); } }, '⌨');
+  function applyKb() { ta.setAttribute('inputmode', native ? 'text' : 'none'); kb.hidden = native; row1.hidden = !native; kbBtn.setAttribute('aria-pressed', String(native)); }
+  applyKb();
+
   ta.addEventListener('input', e => {
-    if (e.inputType === 'insertLineBreak' || e.inputType === 'insertParagraph') {
+    if (!noAuto && (e.inputType === 'insertLineBreak' || e.inputType === 'insertParagraph')) {
       const p = ta.selectionStart, before = ta.value.slice(0, p - 1);
       const prev = before.slice(before.lastIndexOf('\n') + 1);
       let ind = (prev.match(/^[\t ]*/) || [''])[0];
       if (/\{\s*$/.test(prev)) ind += '\t';
-      if (ind) insertText(ta, ind);
+      if (ind) ins(ind);
     }
     LS.set('draft:' + ex.name, ta.value); if (onChange) onChange();
   });
@@ -434,7 +491,7 @@ function makeEditor(ex, onChange) {
   ta.addEventListener('input', sync);
   ta.addEventListener('scroll', () => { pre.scrollTop = ta.scrollTop; pre.scrollLeft = ta.scrollLeft; });
   sync();
-  return { ta, node: h('div', { class: 'panel' }, row1, row2, h('div', { class: 'ed' }, pre, ta), h('div', { class: 'hint-line' }, h('span', null, tx('tabNote')), fsBtn('A−', tx('fsDown'), -1), fsBtn('A+', tx('fsUp'), 1))) };
+  return { ta, node: h('div', { class: 'panel' }, row1, row2, h('div', { class: 'ed' }, pre, ta), h('div', { class: 'hint-line' }, h('span', null, tx('tabNote')), kbBtn, fsBtn('A−', tx('fsDown'), -1), fsBtn('A+', tx('fsUp'), 1)), kb) };
 }
 
 /* ---------- ejercicio ---------- */
